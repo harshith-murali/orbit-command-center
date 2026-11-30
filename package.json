@@ -1,0 +1,14 @@
+{
+  "name": "orbit-command-center",
+  "version": "1.0.0",
+  "description": "ORBIT — Personal Command Center engineered for Apple iPad Mini 1 (iOS 9 Safari) and modern browsers.",
+  "private": true,
+  "scripts": {
+    "test:es5": "node tests/validate_es5.js",
+    "test:api": "node tests/test_api.js",
+    "test": "npm run test:es5 && npm run test:api"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="ORBIT">
+  <meta name="format-detection" content="telephone=no">
+  <title>ORBIT — Personal Command Center</title>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="apple-touch-icon" sizes="152x152" href="/apple-touch-icon.png">
+  <link rel="stylesheet" href="/css/orbit.css">
+</head>
+<body class="theme-dark accent-orange">
+  <div id="orbit-app" class="orbit-shell clearfix">
+    <!-- Persistent Hardware Navigation Rail -->
+    <aside id="orbit-nav" class="orbit-nav" role="navigation" aria-label="Primary Navigation">
+      <div class="nav-brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="brand-title">ORBIT</span>
+        <span class="brand-sub">SYS.01</span>
+      </div>
+
+      <div class="nav-list">
+        <button type="button" class="nav-btn is-active" data-route="home">
+          <span class="nav-code">01</span>
+          <span class="nav-label">HOME</span>
+        </button>
+        <button type="button" class="nav-btn" data-route="study">
+          <span class="nav-code">02</span>
+          <span class="nav-label">STUDY</span>
+        </button>
+        <button type="button" class="nav-btn" data-route="developer">
+          <span class="nav-code">03</span>
+          <span class="nav-label">DEV</span>
+        </button>
+        <button type="button" class="nav-btn" data-route="focus">
+          <span class="nav-code">04</span>
+          <span class="nav-label">FOCUS</span>
+        </button>
+        <button type="button" class="nav-btn" data-route="fitness">
+          <span class="nav-code">05</span>
+          <span class="nav-label">FITNESS</span>
+        </button>
+        <button type="button" class="nav-btn" data-route="notes">
+          <span class="nav-code">06</span>
+          <span class="nav-label">NOTES</span>
+        </button>
+        <button type="button" class="nav-btn" data-route="analytics">
+          <span class="nav-code">07</span>
+          <span class="nav-label">STATS</span>
+        </button>
+        <button type="button" class="nav-btn" data-route="settings">
+          <span class="nav-code">08</span>
+          <span class="nav-label">CONFIG</span>
+        </button>
+      </div>
+
+      <div class="nav-status" id="nav-focus-pill">
+        <span class="status-led" id="nav-focus-led"></span>
+        <span class="status-text" id="nav-focus-mini">IDLE</span>
+      </div>
+    </aside>
+
+    <!-- Main Viewport -->
+    <main id="orbit-main" class="orbit-main" role="main">
+      <!-- Compact Top Telemetry Strip -->
+      <header class="topbar clearfix">
+        <div class="topbar-left">
+          <span class="topbar-tag" id="topbar-module">01 // COMMAND CENTER</span>
+        </div>
+        <div class="topbar-right">
+          <span class="topbar-chip" id="topbar-date">--</span>
+          <span class="topbar-chip mono accent-text" id="topbar-clock">--:--:--</span>
+          <span class="topbar-chip" id="topbar-net">LOCAL</span>
+        </div>
+      </header>
+
+      <!-- Active Module View -->
+      <div id="orbit-view" class="orbit-view"></div>
+    </main>
+  </div>
+
+  <!-- Toast Banner -->
+  <div id="orbit-toast" class="orbit-toast" aria-live="polite"></div>
+
+  <!-- Pure ES5 Scripts in Dependency Order -->
+  <script src="/js/utils.js"></script>
+  <script src="/js/storage.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/modules/home.js"></script>
+  <script src="/js/modules/study.js"></script>
+  <script src="/js/modules/developer.js"></script>
+  <script src="/js/modules/focus.js"></script>
+  <script src="/js/modules/fitness.js"></script>
+  <script src="/js/modules/notes.js"></script>
+  <script src="/js/modules/analytics.js"></script>
+  <script src="/js/modules/settings.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>
