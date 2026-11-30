@@ -1,32 +1,17 @@
-# ORBIT — Testing & iOS 9 Compatibility Report
+# ORBIT v2 — Testing & iOS 9 Compatibility Report
 
 ## 1. Real-Device vs. Simulated Testing Distinction
 
-- **Real iPad Mini 1 (iOS 9.3.5 / 9.3.6) Hardware Testing**: **NOT PERFORMED** in this environment (no physical iPad Mini 1 device or iOS 9 Simulator runtime was attached).
-- **Simulated & Automated Testing Performed**:
-  1. **Strict ES5 Static Validation (`tests/validate_es5.js`)**: Verified all 12 frontend JS files under `public/js/` with Node's `vm.Script` parser and a comment/string-aware lexical scanner rejecting ES6+ syntax (`let`, `const`, `=>`, template literals, `class`, `async/await`, `...`, `Promise`, `fetch`, `Object.assign`, `.includes`, `.startsWith`, `.endsWith`, `.find`, `for..of`).
-  2. **Serverless API Integration & Error Handling (`tests/test_api.js`)**: Executed `/api/health`, `/api/leetcode`, `/api/codeforces`, and `/api/github` directly against live upstream APIs for `geekycoder11`, `harsha_codes11`, and `harshith-murali`, plus negative error-handling checks confirming failed lookups return non-200 `{ ok: false }` instead of fabricated zeros.
-  3. **End-to-End Browser Verification (`tests/test_e2e.py`)**: Executed automated Playwright E2E testing against `tests/dev_server.js` in both **1024 × 768 Landscape** and **768 × 1024 Portrait** viewports, verifying zero console/page errors, zero horizontal overflow, live clock ticking, Pomodoro timer countdown, CRUD across Study/Fitness/Notes/Revision Queue, live developer telemetry, SVG charts, JSON export/reset/import, and `localStorage` persistence across reloads.
+- **Real iPad Mini 1 (iOS 9.3.5 / 9.3.6) Hardware Testing**: **NOT PERFORMED** (no physical iPad Mini 1 or iOS 9 Simulator runtime attached).
+- **Automated & Simulated Verification Performed**:
+  1. **Strict ES5 Static Validation (`tests/validate_es5.js`)**: All 13 frontend JS files under `public/js/` parsed with `vm.Script` and scanned for ES6+ constructs (`let`, `const`, `=>`, template literals, `Promise`, `fetch`, etc.).
+  2. **Live Developer API & Error Handling (`tests/test_api.js`)**: Verified `/api/health`, `/api/leetcode`, `/api/codeforces`, and `/api/github` against live upstream APIs plus non-200 error handling.
+  3. **Playwright E2E Verification (`tests/test_e2e.py`)**: Verified Discord dark theme (`#313338` background, no light-theme toggle), 9-section navigation, live clock, Study tracker, Calendar Month/Week/Agenda CRUD, live Developer stats, Focus timer, Fitness logging, Notes auto-save, Analytics + 5 Streaks + 12-week heatmap, JSON export/reset/import, `localStorage` persistence, and zero horizontal overflow at `1024×768` landscape and `768×1024` portrait.
+  4. **MongoDB Atlas Connection Test**: Tested the provided Atlas URI (`cluster0.dte5mhg.mongodb.net`) — network/DNS/whitelist succeeded, Atlas returned `bad auth : authentication failed` for the provided password. Connection, seeding, and cloud sync await a verified database user password in `MONGODB_URI`.
 
----
+## 2. iOS 9.3.5 / 9.3.6 Compatibility Engineering
 
-## 2. iOS 9.3.5 / 9.3.6 Safari Compatibility Engineering
-
-### JavaScript (ES5)
-- Written strictly in ES5 (`var`, `function`, `XMLHttpRequest`, `JSON.parse`/`JSON.stringify`, `Array.prototype.indexOf`/`filter`/`sort`).
-- All `localStorage` operations are wrapped in `try/catch` with an automatic in-memory fallback (`storageMode = "memory"`) because iOS 9 Safari Private Browsing sets `localStorage` quota to 0 and throws `QuotaExceededError` on write.
-- Focus timer calculates remaining time from an absolute `endTimeMs` timestamp (`Date.now()` / `new Date().getTime()`) rather than relying on `setInterval` tick counts, preventing drift when iOS 9 Safari suspends background tabs or throttles timers.
-
-### CSS & Layout
-- Avoided CSS Grid (`display: grid`, unsupported until iOS 10.3), Flexbox `gap` (unsupported until iOS 14.5), CSS custom properties (`var(--*)`), backdrop-filter/glassmorphism, and external fonts.
-- Built layout on `box-sizing: border-box` deterministic percentage columns (`.col-2` .. `.col-12`) with float clearfixes, and theme/accent switching via explicit body classes (`theme-dark` / `theme-light`, `accent-orange` / `amber` / `lime` / `cyan`).
-- Verified zero horizontal overflow at both `1024 × 768` (landscape) and `768 × 1024` (portrait).
-- Used native `<button>` and `<a>` elements with `>= 34px–44px` touch targets and zero hover-dependent controls.
-
-### Legacy TLS & HTTPS Certificate Compatibility (Vercel)
-- **Protocol**: iOS 9.3.5 / 9.3.6 supports **TLS 1.2**, matching Vercel's edge TLS 1.2/1.3 configuration.
-- **Root Certificate Gap**: Vercel's automatic HTTPS certificates are issued by **Let's Encrypt**, chaining to **ISRG Root X1**. Apple introduced `ISRG Root X1` in **iOS 10**; the legacy `DST Root CA X3` cross-sign expired on **September 30, 2021**.
-- **Impact**: An unpatched iPad Mini 1 on iOS 9.3.5/9.3.6 will treat `.vercel.app` HTTPS certificates as untrusted unless the user installs and trusts the `ISRG Root X1` root certificate profile on the device (documented in `README.md`).
-
-### File Export / Import on iOS 9 Safari
-- Because iOS 9 Safari does not reliably save `Blob` downloads via `<a download>`, the Settings backup module populates a copyable JSON `<textarea>` alongside the standard file download and supports restoring directly from pasted JSON text.
+- **ES5 Only + `XMLHttpRequest`**: Zero ES6+ syntax or `fetch`/`Promise` in `public/js/`.
+- **Layout**: Percentage float grid (`.col-2`..`.col-12`), HTML table calendar & heatmap, no CSS Grid, no flexbox `gap`.
+- **Typography**: Scaled 10–20% (`16px` body, `21px` section titles, `26px` main heading, `32–46px` KPIs/clock) for comfortable readability on `1024×768`.
+- **TLS / HTTPS**: iOS 9.3.5/9.3.6 supports TLS 1.2 but lacks `ISRG Root X1` (Let's Encrypt); `README.md` documents the `http://x1.i.lencr.org/` profile installation step.

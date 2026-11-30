@@ -1,30 +1,34 @@
-/* Pure ES5 Utilities for ORBIT */
+/* Pure ES5 Utilities with Asia/Kolkata Timezone Support for ORBIT */
 (function (global) {
   "use strict";
 
   var ORBIT = global.ORBIT || (global.ORBIT = {});
+  var IST_OFFSET_MS = 330 * 60 * 1000;
 
   function pad2(n) {
     return n < 10 ? "0" + n : String(n);
   }
 
+  function toKolkataDate(dateObj) {
+    var base = dateObj ? new Date(dateObj.getTime ? dateObj.getTime() : dateObj) : new Date();
+    return new Date(base.getTime() + IST_OFFSET_MS);
+  }
+
   function todayKey(dateObj) {
-    var d = dateObj || new Date();
-    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+    var ist = toKolkataDate(dateObj);
+    return ist.getUTCFullYear() + "-" + pad2(ist.getUTCMonth() + 1) + "-" + pad2(ist.getUTCDate());
   }
 
   function shiftDayKey(daysAgo) {
-    var d = new Date();
-    d.setHours(12, 0, 0, 0);
-    d.setDate(d.getDate() - daysAgo);
-    return todayKey(d);
+    var nowMs = new Date().getTime();
+    return todayKey(new Date(nowMs - daysAgo * 86400000));
   }
 
   function formatTime(dateObj, use24h) {
-    var d = dateObj || new Date();
-    var h = d.getHours();
-    var m = pad2(d.getMinutes());
-    var s = pad2(d.getSeconds());
+    var ist = toKolkataDate(dateObj);
+    var h = ist.getUTCHours();
+    var m = pad2(ist.getUTCMinutes());
+    var s = pad2(ist.getUTCSeconds());
     var suffix = "";
     if (!use24h) {
       suffix = h >= 12 ? " PM" : " AM";
@@ -40,17 +44,17 @@
   }
 
   function formatDateDisplay(dateObj) {
-    var d = dateObj || new Date();
+    var ist = toKolkataDate(dateObj);
     var days = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
     var months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
-    return days[d.getDay()] + " · " + pad2(d.getDate()) + " " + months[d.getMonth()] + " " + d.getFullYear();
+    return days[ist.getUTCDay()] + " · " + pad2(ist.getUTCDate()) + " " + months[ist.getUTCMonth()] + " " + ist.getUTCFullYear() + " IST";
   }
 
   function formatTimestampShort(ms) {
     if (!ms) return "NEVER";
-    var d = new Date(ms);
-    if (isNaN(d.getTime())) return "UNKNOWN";
-    return pad2(d.getMonth() + 1) + "/" + pad2(d.getDate()) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+    var ist = toKolkataDate(new Date(ms));
+    if (isNaN(ist.getTime())) return "UNKNOWN";
+    return pad2(ist.getUTCMonth() + 1) + "/" + pad2(ist.getUTCDate()) + " " + pad2(ist.getUTCHours()) + ":" + pad2(ist.getUTCMinutes());
   }
 
   function formatDurationMMSS(ms) {
@@ -61,11 +65,15 @@
   }
 
   function greetingForHour(hour) {
-    if (hour < 5) return "LATE NIGHT OPS";
-    if (hour < 12) return "GOOD MORNING";
-    if (hour < 17) return "GOOD AFTERNOON";
-    if (hour < 22) return "GOOD EVENING";
-    return "NIGHT SHIFT";
+    if (hour < 5) return "Late Night Ops";
+    if (hour < 12) return "Good Morning";
+    if (hour < 17) return "Good Afternoon";
+    if (hour < 22) return "Good Evening";
+    return "Night Shift";
+  }
+
+  function getKolkataHour(dateObj) {
+    return toKolkataDate(dateObj).getUTCHours();
   }
 
   function esc(str) {
@@ -86,17 +94,28 @@
     return JSON.parse(JSON.stringify(obj));
   }
 
-  function xhrJson(url, callback) {
+  function xhrRequest(method, url, bodyObj, headersObj, callback) {
     var xhr = new XMLHttpRequest();
     var done = false;
-    function finish(err, data) {
+    function finish(err, data, status) {
       if (done) return;
       done = true;
-      callback(err, data);
+      callback(err, data, status);
     }
     try {
-      xhr.open("GET", url, true);
+      xhr.open(method, url, true);
       xhr.timeout = 12000;
+      if (bodyObj !== null && typeof bodyObj !== "undefined") {
+        xhr.setRequestHeader("Content-Type", "application/json");
+      }
+      if (headersObj) {
+        var k;
+        for (k in headersObj) {
+          if (headersObj.hasOwnProperty(k) && headersObj[k]) {
+            xhr.setRequestHeader(k, headersObj[k]);
+          }
+        }
+      }
       xhr.onreadystatechange = function () {
         if (xhr.readyState !== 4) return;
         var parsed = null;
@@ -106,26 +125,28 @@
           parsed = null;
         }
         if (xhr.status >= 200 && xhr.status < 300 && parsed) {
-          finish(null, parsed);
+          finish(null, parsed, xhr.status);
         } else {
           var msg = (parsed && parsed.error) ? parsed.error : ("HTTP " + (xhr.status || "NETWORK_ERR"));
-          finish(new Error(msg), parsed);
+          finish(new Error(msg), parsed, xhr.status);
         }
       };
       xhr.ontimeout = function () {
-        finish(new Error("Request timed out"), null);
+        finish(new Error("Request timed out"), null, 0);
       };
       xhr.onerror = function () {
-        finish(new Error("Network error"), null);
+        finish(new Error("Network error"), null, 0);
       };
-      xhr.send();
+      xhr.send(bodyObj !== null && typeof bodyObj !== "undefined" ? JSON.stringify(bodyObj) : null);
     } catch (err) {
-      finish(err, null);
+      finish(err, null, 0);
     }
   }
 
-  function clamp(num, min, max) {
-    return Math.max(min, Math.min(max, num));
+  function xhrJson(url, callback) {
+    xhrRequest("GET", url, null, null, function (err, data) {
+      callback(err, data);
+    });
   }
 
   function numOrNull(v) {
@@ -143,11 +164,12 @@
     formatTimestampShort: formatTimestampShort,
     formatDurationMMSS: formatDurationMMSS,
     greetingForHour: greetingForHour,
+    getKolkataHour: getKolkataHour,
     esc: esc,
     uid: uid,
     clone: clone,
+    xhrRequest: xhrRequest,
     xhrJson: xhrJson,
-    clamp: clamp,
     numOrNull: numOrNull
   };
 })(window);

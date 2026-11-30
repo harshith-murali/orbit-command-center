@@ -149,6 +149,8 @@
       ORBIT.storage.saveState(state);
       var st = document.getElementById("note-save-status");
       if (st) st.textContent = "SAVED · " + u.formatTimestampShort(active.updatedAt);
+      var activeBtn = container.querySelector('[data-note-select="' + active.id + '"] strong');
+      if (activeBtn) activeBtn.textContent = active.title || "Untitled Note";
     }
 
     function scheduleAutoSave() {

@@ -21,13 +21,30 @@ const MIME = {
   ".svg": "image/svg+xml"
 };
 
+function readBody(req) {
+  return new Promise((resolve) => {
+    let raw = "";
+    req.on("data", (chunk) => { raw += chunk; });
+    req.on("end", () => {
+      if (!raw) return resolve({});
+      try { resolve(JSON.parse(raw)); }
+      catch (e) { resolve(raw); }
+    });
+  });
+}
+
 function createServer() {
-  return http.createServer((req, res) => {
+  return http.createServer(async (req, res) => {
     const parsed = url.parse(req.url, true);
     const pathname = parsed.pathname || "/";
 
     if (pathname.indexOf("/api/") === 0) {
       const fnName = pathname.slice(5).replace(/[^a-zA-Z0-9_-]/g, "");
+      if (fnName.indexOf("_") === 0) {
+        res.writeHead(404, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: false, error: "Not found" }));
+        return;
+      }
       const handlerPath = path.join(API_DIR, fnName + ".js");
       if (!fs.existsSync(handlerPath)) {
         res.writeHead(404, { "Content-Type": "application/json" });
@@ -35,29 +52,26 @@ function createServer() {
         return;
       }
       const handler = require(handlerPath);
+      const body = await readBody(req);
       const mockReq = {
         method: req.method,
         query: parsed.query || {},
-        headers: req.headers
+        headers: req.headers,
+        body
       };
       const headers = {};
       const mockRes = {
         statusCode: 200,
-        setHeader(k, v) {
-          headers[k] = v;
-        },
-        status(code) {
-          this.statusCode = code;
-          return this;
-        },
+        setHeader(k, v) { headers[k] = v; },
+        status(code) { this.statusCode = code; return this; },
         json(payload) {
           headers["Content-Type"] = "application/json; charset=utf-8";
           res.writeHead(this.statusCode, headers);
           res.end(JSON.stringify(payload));
         },
-        end(body) {
+        end(bodyText) {
           res.writeHead(this.statusCode, headers);
-          res.end(body || "");
+          res.end(bodyText || "");
         }
       };
       Promise.resolve(handler(mockReq, mockRes)).catch((err) => {

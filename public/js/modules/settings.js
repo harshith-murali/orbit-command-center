@@ -1,4 +1,4 @@
-/* Module 08: SETTINGS — Preferences, JSON Backup/Restore & Reset (Pure ES5) */
+/* Module 09: SETTINGS — Preferences, MongoDB Sync, Backup & Reset (Pure ES5) */
 (function (global) {
   "use strict";
 
@@ -7,32 +7,24 @@
 
   var confirmResetArmed = false;
   var exportedPreview = "";
+  var cloudStatusText = "";
 
   function render(state) {
     var u = ORBIT.utils;
     var s = state.settings;
+    var apiKey = ORBIT.storage.getApiKey();
     var html = [];
 
     html.push('<div class="row">');
 
-    // Left: Preferences & Handles
+    // Left: Preferences & Handles (Dark Theme Only)
     html.push('<div class="col-6"><div class="panel">');
-    html.push('<div class="panel-head"><h2 class="panel-title">System Preferences</h2><span class="panel-meta">PERSISTENT</span></div>');
+    html.push('<div class="panel-head"><h2 class="panel-title">System Preferences</h2><span class="panel-meta">DARK THEME ONLY</span></div>');
     html.push('<form id="settings-main-form">');
 
     html.push('<div class="row">');
     html.push('<div class="col-6"><label class="field-label">Operator Name</label><input type="text" class="input" id="set-name" value="' + u.esc(s.operatorName) + '"></div>');
     html.push('<div class="col-6"><label class="field-label">Clock Format</label><select class="select" id="set-clock"><option value="12"' + (!s.clock24h ? ' selected' : '') + '>12-Hour (AM/PM)</option><option value="24"' + (s.clock24h ? ' selected' : '') + '>24-Hour</option></select></div>');
-    html.push('</div>');
-
-    html.push('<div class="row">');
-    html.push('<div class="col-6"><label class="field-label">Display Mode</label><select class="select" id="set-theme"><option value="dark"' + (s.theme === "dark" ? ' selected' : '') + '>Dark Hardware</option><option value="light"' + (s.theme === "light" ? ' selected' : '') + '>Light Hardware</option></select></div>');
-    html.push('<div class="col-6"><label class="field-label">Accent Color</label><select class="select" id="set-accent">');
-    html.push('<option value="orange"' + (s.accent === "orange" ? ' selected' : '') + '>Fluorescent Orange</option>');
-    html.push('<option value="amber"' + (s.accent === "amber" ? ' selected' : '') + '>Signal Amber</option>');
-    html.push('<option value="lime"' + (s.accent === "lime" ? ' selected' : '') + '>Phosphor Lime</option>');
-    html.push('<option value="cyan"' + (s.accent === "cyan" ? ' selected' : '') + '>Telemetry Cyan</option>');
-    html.push('</select></div>');
     html.push('</div>');
 
     html.push('<div class="row">');
@@ -57,34 +49,44 @@
     html.push('<button type="submit" class="btn btn-primary mt-8">Save Settings</button>');
     html.push('</form></div></div>');
 
-    // Right: JSON Backup / Restore & Reset
+    // Right: MongoDB Cloud Sync + JSON Backup/Restore + Reset
     html.push('<div class="col-6">');
+
+    html.push('<div class="panel mb-12">');
+    html.push('<div class="panel-head"><h2 class="panel-title">MongoDB Cloud Sync &amp; Auth</h2><span class="panel-meta">' + u.esc(ORBIT.storage.getDbStatus()) + '</span></div>');
+    html.push('<div class="mb-8"><label class="field-label">ORBIT API Key (matches server ORBIT_API_KEY)</label><input type="password" class="input" id="cfg-api-key" placeholder="Enter your ORBIT_API_KEY..." value="' + u.esc(apiKey) + '"></div>');
+    html.push('<div class="btn-group">');
+    html.push('<button type="button" class="btn btn-primary" id="cfg-save-key">Save Key &amp; Sync</button>');
+    html.push('<button type="button" class="btn" id="cfg-pull-db">Pull From MongoDB</button>');
+    html.push('<button type="button" class="btn" id="cfg-migrate-db">Migrate Local Data</button>');
+    html.push('</div>');
+    if (cloudStatusText) {
+      html.push('<div class="small secondary mt-4">' + u.esc(cloudStatusText) + '</div>');
+    }
+    html.push('</div>');
+
     html.push('<div class="panel mb-12">');
     html.push('<div class="panel-head"><h2 class="panel-title">JSON Backup &amp; Restore</h2><span class="panel-meta">' + u.esc(ORBIT.storage.getStorageMode().toUpperCase()) + '</span></div>');
-    html.push('<div class="small muted mb-8">localStorage is local to this browser. Export JSON regularly to transfer or back up data.</div>');
-
     html.push('<div class="btn-group mb-8">');
     html.push('<button type="button" class="btn btn-primary" id="cfg-export-btn">Export JSON</button>');
     html.push('<label class="btn" style="cursor:pointer;">Import JSON File<input type="file" id="cfg-import-file" accept=".json,application/json" style="display:none;"></label>');
     html.push('</div>');
-
-    html.push('<div class="mb-8"><label class="field-label">JSON Backup / Paste Restore Area (iOS 9 Safari Fallback)</label>');
-    html.push('<textarea class="textarea mono" id="cfg-json-box" style="min-height:130px;font-size:11px;" placeholder="Exported JSON appears here, or paste a backup JSON and click Restore From Text.">' + u.esc(exportedPreview) + '</textarea></div>');
+    html.push('<div class="mb-8"><textarea class="textarea mono" id="cfg-json-box" style="min-height:110px;font-size:13px;" placeholder="Exported JSON appears here, or paste JSON and click Restore From Text.">' + u.esc(exportedPreview) + '</textarea></div>');
     html.push('<button type="button" class="btn" id="cfg-import-text-btn">Restore From Text</button>');
     html.push('</div>');
 
     html.push('<div class="panel">');
-    html.push('<div class="panel-head"><h2 class="panel-title">Danger Zone &amp; Diagnostics</h2><span class="panel-meta">V1.0</span></div>');
+    html.push('<div class="panel-head"><h2 class="panel-title">Danger Zone &amp; Diagnostics</h2><span class="panel-meta">v2.0</span></div>');
     html.push('<div class="btn-group">');
     if (!confirmResetArmed) {
-      html.push('<button type="button" class="btn btn-danger" id="cfg-reset-arm">Reset All Data</button>');
+      html.push('<button type="button" class="btn btn-danger" id="cfg-reset-arm">Reset Local Data</button>');
     } else {
-      html.push('<button type="button" class="btn btn-danger" id="cfg-reset-confirm">Confirm Wipe All Local Data</button>');
+      html.push('<button type="button" class="btn btn-danger" id="cfg-reset-confirm">Confirm Wipe Local Data</button>');
       html.push('<button type="button" class="btn" id="cfg-reset-cancel">Cancel</button>');
     }
     html.push('<button type="button" class="btn" id="cfg-health-btn">Check API Health</button>');
     html.push('</div>');
-    html.push('<div class="small muted mt-8" id="cfg-health-out">Storage key: orbit_state_v1 · Mode: ' + u.esc(ORBIT.storage.getStorageMode()) + '</div>');
+    html.push('<div class="small muted mt-8" id="cfg-health-out">Storage: ' + u.esc(ORBIT.storage.getStorageMode()) + ' · Timezone: Asia/Kolkata</div>');
     html.push('</div>');
 
     html.push('</div></div>');
@@ -97,10 +99,8 @@
       form.addEventListener("submit", function (e) {
         e.preventDefault();
         var s = state.settings;
-        s.operatorName = document.getElementById("set-name").value.replace(/^\s+|\s+$/g, "") || "Operator";
+        s.operatorName = document.getElementById("set-name").value.replace(/^\s+|\s+$/g, "") || "Harshith";
         s.clock24h = document.getElementById("set-clock").value === "24";
-        s.theme = document.getElementById("set-theme").value === "light" ? "light" : "dark";
-        s.accent = document.getElementById("set-accent").value || "orange";
         s.dailyTaskTarget = Math.max(1, parseInt(document.getElementById("set-task-goal").value, 10) || 5);
         s.dailyStudyTarget = Math.max(1, parseInt(document.getElementById("set-study-goal").value, 10) || 4);
         s.dailyStepsTarget = Math.max(500, parseInt(document.getElementById("set-steps-goal").value, 10) || 8000);
@@ -121,6 +121,53 @@
       });
     }
 
+    var saveKeyBtn = document.getElementById("cfg-save-key");
+    if (saveKeyBtn) {
+      saveKeyBtn.addEventListener("click", function () {
+        var k = document.getElementById("cfg-api-key").value.replace(/^\s+|\s+$/g, "");
+        ORBIT.storage.setApiKey(k);
+        cloudStatusText = "Syncing to MongoDB...";
+        ORBIT.render();
+        ORBIT.storage.syncToCloud(state, function (err) {
+          cloudStatusText = err ? ("Sync error: " + err.message) : "Synced to MongoDB successfully.";
+          ORBIT.render();
+        });
+      });
+    }
+
+    var pullBtn = document.getElementById("cfg-pull-db");
+    if (pullBtn) {
+      pullBtn.addEventListener("click", function () {
+        cloudStatusText = "Pulling from MongoDB...";
+        ORBIT.render();
+        ORBIT.storage.loadFromCloud(function (err, updated) {
+          if (err || !updated) {
+            cloudStatusText = "Pull failed: " + (err ? err.message : "No data");
+          } else {
+            ORBIT.state = updated;
+            cloudStatusText = "Loaded latest state from MongoDB.";
+          }
+          ORBIT.render();
+        });
+      });
+    }
+
+    var migBtn = document.getElementById("cfg-migrate-db");
+    if (migBtn) {
+      migBtn.addEventListener("click", function () {
+        cloudStatusText = "Migrating localStorage records to MongoDB...";
+        ORBIT.render();
+        ORBIT.storage.migrateToCloud(state, function (err, res) {
+          if (err || !res || !res.ok) {
+            cloudStatusText = "Migration failed: " + (err ? err.message : "Unknown error");
+          } else {
+            cloudStatusText = "Migrated (" + res.migrated.tasks + " tasks, " + res.migrated.notes + " notes, " + res.migrated.calendarEvents + " events). Verified in DB: " + res.verified.tasks + " tasks, " + res.verified.notes + " notes.";
+          }
+          ORBIT.render();
+        });
+      });
+    }
+
     var expBtn = document.getElementById("cfg-export-btn");
     if (expBtn) {
       expBtn.addEventListener("click", function () {
@@ -128,8 +175,6 @@
         exportedPreview = jsonStr;
         var box = document.getElementById("cfg-json-box");
         if (box) box.value = jsonStr;
-
-        // Trigger file download in modern browsers; iOS 9 users can copy from box
         try {
           var blob = new Blob([jsonStr], { type: "application/json" });
           var url = URL.createObjectURL(blob);
@@ -140,9 +185,7 @@
           a.click();
           document.body.removeChild(a);
           setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-        } catch (err) {
-          // Ignore download errors on legacy browsers; textarea has full JSON
-        }
+        } catch (err) {}
         ORBIT.showToast("Backup JSON generated");
       });
     }
@@ -193,7 +236,6 @@
         ORBIT.render();
       });
     }
-
     var cancelReset = document.getElementById("cfg-reset-cancel");
     if (cancelReset) {
       cancelReset.addEventListener("click", function () {
@@ -201,7 +243,6 @@
         ORBIT.render();
       });
     }
-
     var confirmReset = document.getElementById("cfg-reset-confirm");
     if (confirmReset) {
       confirmReset.addEventListener("click", function () {
@@ -209,7 +250,7 @@
         exportedPreview = "";
         ORBIT.state = ORBIT.storage.resetAll();
         ORBIT.render();
-        ORBIT.showToast("All local ORBIT data reset");
+        ORBIT.showToast("Local ORBIT data reset");
       });
     }
 

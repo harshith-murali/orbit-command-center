@@ -1,34 +1,18 @@
-/* Module 01: HOME — Main Command Center (Pure ES5) */
+/* Module 01: HOME — Personal Command Center (Pure ES5) */
 (function (global) {
   "use strict";
 
   var ORBIT = global.ORBIT || (global.ORBIT = {});
   ORBIT.modules = ORBIT.modules || {};
 
-  function computeProductivityStreak(state) {
-    var hist = state.productivityHistory || {};
-    var today = ORBIT.utils.todayKey();
-    var streak = 0;
-    var start = (hist[today] && hist[today].tasksDone > 0) ? 0 : 1;
-    var i;
-    for (i = start; i < 90; i++) {
-      var k = ORBIT.utils.shiftDayKey(i);
-      if (hist[k] && (hist[k].tasksDone > 0 || hist[k].score >= 20)) {
-        streak += 1;
-      } else {
-        break;
-      }
-    }
-    return streak;
-  }
-
   function render(state) {
     var u = ORBIT.utils;
     var now = new Date();
     var t = u.formatTime(now, state.settings.clock24h);
     var dateStr = u.formatDateDisplay(now);
-    var greeting = u.greetingForHour(now.getHours()) + ", " + u.esc((state.settings.operatorName || "OPERATOR").toUpperCase());
+    var greeting = u.greetingForHour(u.getKolkataHour(now)) + ", " + u.esc(state.settings.operatorName || "Harshith");
     var prod = ORBIT.computeDailyProductivity(state);
+    var streaks = ORBIT.streaks.computeAllStreaks(state);
     var today = u.todayKey();
 
     var lc = ORBIT.api.getLeetCodeSummary(state);
@@ -39,12 +23,9 @@
     var f = state.focus;
     var focusRem = f.running && f.endTimeMs ? Math.max(0, f.endTimeMs - now.getTime()) : f.remainingMs;
     var focusLabel = f.mode === "focus" ? "FOCUS" : (f.mode === "short" ? "SHORT BREAK" : "LONG BREAK");
-
     var gymToday = state.fitness.dailyLogs[today] || { attended: false, workoutType: "", steps: 0, water: 0 };
-    var prodStreak = computeProductivityStreak(state);
-    var codingStreak = ORBIT.api.computeCodingStreak(ORBIT.api.getCombinedDailyActivity(state));
 
-    // Today's priorities + study tasks preview
+    // Today's Priorities
     var priorities = [];
     var i;
     for (i = 0; i < state.priorities.length; i++) {
@@ -53,74 +34,75 @@
       }
     }
 
-    var studyPending = [];
-    var dsaDone = 0;
-    var dsaTotal = 0;
-    for (i = 0; i < state.study.tasks.length; i++) {
-      var st = state.study.tasks[i];
-      if (st.category === "Data Structures and Algorithms") {
-        dsaTotal += 1;
-        if (st.done) dsaDone += 1;
-      }
-      if (!st.done && studyPending.length < 4) {
-        studyPending.push(st);
-      }
+    // Today's Calendar Events
+    var todayEvents = [];
+    var calAll = state.calendarEvents || [];
+    for (i = 0; i < calAll.length; i++) {
+      if (calAll[i].date === today) todayEvents.push(calAll[i]);
+    }
+    todayEvents.sort(function (a, b) {
+      return (a.startTime || "00:00").localeCompare(b.startTime || "00:00");
+    });
+
+    // Weekly activity summary
+    var weekTasksDone = 0;
+    var weekGymDays = 0;
+    for (i = 0; i < 7; i++) {
+      var dk = u.shiftDayKey(i);
+      if (state.productivityHistory[dk]) weekTasksDone += (state.productivityHistory[dk].tasksDone || 0);
+      if (state.fitness.dailyLogs[dk] && state.fitness.dailyLogs[dk].attended) weekGymDays += 1;
     }
 
     var html = [];
-    // Row 1: Clock Hero + Productivity Score + Focus Status
+
+    // Row 1: Clock & Greeting + Daily Productivity & Streaks + Focus & Gym
     html.push('<div class="row">');
 
-    // Clock & Greeting (col-5)
     html.push('<div class="col-5"><div class="panel">');
-    html.push('<div class="hero-greeting accent-text">' + greeting + '</div>');
+    html.push('<div class="hero-greeting">' + greeting + '</div>');
     html.push('<div class="hero-clock" id="home-clock-hm">' + u.esc(t.hm) + '<span class="hero-seconds" id="home-clock-sec">:' + u.esc(t.sec) + u.esc(t.suffix) + '</span></div>');
     html.push('<div class="hero-date" id="home-date">' + u.esc(dateStr) + '</div>');
     html.push('<div class="mt-8 btn-group">');
     html.push('<button type="button" class="btn btn-sm btn-primary" data-jump="focus">Focus</button>');
-    html.push('<button type="button" class="btn btn-sm" data-jump="study">+ Study</button>');
+    html.push('<button type="button" class="btn btn-sm" data-jump="calendar">Calendar</button>');
     html.push('<button type="button" class="btn btn-sm" data-jump="notes">Quick Note</button>');
     html.push('</div>');
     html.push('</div></div>');
 
-    // Daily Productivity & Streaks (col-4)
     html.push('<div class="col-4"><div class="panel">');
-    html.push('<div class="panel-head"><h2 class="panel-title">Daily Productivity</h2><span class="panel-meta">SCORE</span></div>');
+    html.push('<div class="panel-head"><h2 class="panel-title">Productivity &amp; Streaks</h2><span class="panel-meta">TODAY</span></div>');
     html.push('<div class="clearfix">');
     html.push('<div class="left"><div class="kpi-value accent-text">' + prod.score + '%</div><div class="kpi-sub">Tasks ' + prod.doneItems + '/' + prod.totalItems + ' done</div></div>');
-    html.push('<div class="right" style="text-align:right"><div class="kpi-value">' + prodStreak + 'd</div><div class="kpi-sub">Streak' + (codingStreak !== null ? ' · Code ' + codingStreak + 'd' : '') + '</div></div>');
+    html.push('<div class="right" style="text-align:right"><div class="kpi-value success-text">' + streaks.productivity.currentStreak + 'd</div><div class="kpi-sub">Best ' + streaks.productivity.longestStreak + 'd</div></div>');
     html.push('</div>');
-    html.push('<div class="progress-track mt-12"><div class="progress-fill" style="width:' + prod.score + '%"></div></div>');
-    html.push('<div class="kpi-sub mt-8">DSA: ' + dsaDone + '/' + dsaTotal + ' · Study Today: ' + prod.studyDone + '/' + prod.studyTotal + '</div>');
+    html.push('<div class="progress-track mt-8"><div class="progress-fill" style="width:' + prod.score + '%"></div></div>');
+    html.push('<div class="kpi-sub mt-8">DSA ' + streaks.dsa.currentStreak + 'd · CP ' + streaks.cp.currentStreak + 'd · Study ' + streaks.study.currentStreak + 'd · Gym ' + streaks.gym.currentStreak + 'd</div>');
     html.push('</div></div>');
 
-    // Focus & Gym Status (col-3)
     html.push('<div class="col-3"><div class="panel">');
     html.push('<div class="panel-head"><h2 class="panel-title">Focus &amp; Gym</h2><span class="panel-meta">' + focusLabel + '</span></div>');
     html.push('<div class="kpi-value mono" id="home-focus-time">' + u.formatDurationMMSS(focusRem) + '</div>');
-    html.push('<div class="kpi-sub">Sessions today: ' + prod.focusCount + ' · ' + (f.running ? 'ACTIVE' : 'PAUSED/IDLE') + '</div>');
+    html.push('<div class="kpi-sub">Sessions: ' + prod.focusCount + ' · 7d Gym: ' + weekGymDays + '/7</div>');
     html.push('<div class="mt-8 clearfix">');
     html.push('<button type="button" class="btn btn-sm left" id="home-focus-toggle">' + (f.running ? 'Pause' : 'Start') + '</button>');
-    html.push('<button type="button" class="btn btn-sm right" id="home-gym-toggle">' + (gymToday.attended ? 'GYM: IN' : 'GYM: OUT') + '</button>');
+    html.push('<button type="button" class="btn btn-sm right" id="home-gym-toggle">' + (gymToday.attended ? 'Gym: IN' : 'Gym: OUT') + '</button>');
     html.push('</div>');
-    html.push('<div class="kpi-sub mt-8">Steps: ' + (gymToday.steps || 0) + ' · Water: ' + (gymToday.water || 0) + '/' + state.settings.dailyWaterTarget + '</div>');
     html.push('</div></div>');
 
-    html.push('</div>'); // end Row 1
+    html.push('</div>');
 
-    // Row 2: Daily Priorities + Developer Overview + Study Queue
+    // Row 2: Today's Priorities + Today's Calendar Events + Developer Overview & Weekly Summary
     html.push('<div class="row">');
 
-    // Daily Priorities (col-5)
-    html.push('<div class="col-5"><div class="panel">');
-    html.push('<div class="panel-head"><h2 class="panel-title">Daily Priorities</h2><span class="panel-meta">' + prod.priDone + '/' + prod.priTotal + '</span></div>');
+    html.push('<div class="col-4"><div class="panel">');
+    html.push('<div class="panel-head"><h2 class="panel-title">Today\'s Priorities</h2><span class="panel-meta">' + prod.priDone + '/' + prod.priTotal + '</span></div>');
     html.push('<form id="home-pri-form" class="clearfix mb-8">');
-    html.push('<div style="margin-right:76px;"><input type="text" class="input" id="home-pri-input" placeholder="Add priority for today..." maxlength="90"></div>');
-    html.push('<button type="submit" class="btn btn-primary" style="float:right;margin-top:-40px;width:68px;">Add</button>');
+    html.push('<div style="margin-right:76px;"><input type="text" class="input" id="home-pri-input" placeholder="Add priority..." maxlength="90"></div>');
+    html.push('<button type="submit" class="btn btn-primary" style="float:right;margin-top:-44px;width:68px;">Add</button>');
     html.push('</form>');
 
     if (priorities.length === 0) {
-      html.push('<div class="muted small">No priorities logged for today. Add top 1–3 objectives above.</div>');
+      html.push('<div class="muted small">No priorities added for today.</div>');
     } else {
       for (i = 0; i < priorities.length; i++) {
         var p = priorities[i];
@@ -133,12 +115,27 @@
     }
     html.push('</div></div>');
 
-    // Developer Overview (col-4)
     html.push('<div class="col-4"><div class="panel">');
-    html.push('<div class="panel-head"><h2 class="panel-title">Developer Telemetry</h2><button type="button" class="btn btn-sm right" id="home-dev-refresh">Sync</button></div>');
+    html.push('<div class="panel-head"><h2 class="panel-title">Today\'s Calendar</h2><button type="button" class="btn btn-sm right" data-jump="calendar">Open</button></div>');
+    if (todayEvents.length === 0) {
+      html.push('<div class="muted small">No events scheduled for today (' + today + ').</div>');
+    } else {
+      for (i = 0; i < Math.min(5, todayEvents.length); i++) {
+        var ev = todayEvents[i];
+        html.push('<div class="task-row">');
+        html.push('<div class="task-title' + (ev.completed ? ' is-done' : '') + '">' + u.esc(ev.title) + '</div>');
+        html.push('<div class="small muted">' + u.esc(ev.startTime) + '–' + u.esc(ev.endTime) + ' · <span class="tag">' + u.esc(ev.category) + '</span></div>');
+        html.push('</div>');
+      }
+    }
+    html.push('<div class="panel-head mt-12"><h2 class="panel-title">Weekly Summary</h2><span class="panel-meta">7 DAYS</span></div>');
+    html.push('<div class="small secondary">Tasks done: <strong>' + weekTasksDone + '</strong> · Gym days: <strong>' + weekGymDays + '/7</strong> · Study streak: <strong>' + streaks.study.currentStreak + 'd</strong></div>');
+    html.push('</div></div>');
+
+    html.push('<div class="col-4"><div class="panel">');
+    html.push('<div class="panel-head"><h2 class="panel-title">Developer Stats</h2><button type="button" class="btn btn-sm right" id="home-dev-refresh">Sync</button></div>');
     html.push('<table class="stat-strip">');
 
-    // LeetCode row
     html.push('<tr><td><strong>LeetCode</strong><div class="small muted">' + u.esc(state.settings.lcUsername) + '</div></td>');
     if (lc.available) {
       html.push('<td style="text-align:right;"><strong class="mono accent-text">' + lc.totalSolved + '</strong><div class="small muted">E:' + (lc.easySolved !== null ? lc.easySolved : '-') + ' M:' + (lc.mediumSolved !== null ? lc.mediumSolved : '-') + ' H:' + (lc.hardSolved !== null ? lc.hardSolved : '-') + '</div></td></tr>');
@@ -148,17 +145,15 @@
       html.push('<td style="text-align:right;"><span class="tag tag-err">UNAVAILABLE</span></td></tr>');
     }
 
-    // Codeforces row
     html.push('<tr><td><strong>Codeforces</strong><div class="small muted">' + u.esc(state.settings.cfHandle) + '</div></td>');
     if (cf && cf.ok && cf.profile) {
-      html.push('<td style="text-align:right;"><strong class="mono">' + (cf.profile.rating !== null ? cf.profile.rating : 'UNRATED') + '</strong><div class="small muted">Max ' + (cf.profile.maxRating !== null ? cf.profile.maxRating : '-') + ' · ' + u.esc(cf.profile.rank) + '</div></td></tr>');
+      html.push('<td style="text-align:right;"><strong class="mono teal-text">' + (cf.profile.rating !== null ? cf.profile.rating : 'UNRATED') + '</strong><div class="small muted">Max ' + (cf.profile.maxRating !== null ? cf.profile.maxRating : '-') + ' · ' + u.esc(cf.profile.rank) + '</div></td></tr>');
     } else if (apiStatus.codeforces.loading) {
       html.push('<td style="text-align:right;"><span class="tag">SYNCING</span></td></tr>');
     } else {
       html.push('<td style="text-align:right;"><span class="tag tag-err">UNAVAILABLE</span></td></tr>');
     }
 
-    // GitHub row
     html.push('<tr><td><strong>GitHub</strong><div class="small muted">' + u.esc(state.settings.ghUsername) + '</div></td>');
     if (gh && gh.ok && gh.profile) {
       html.push('<td style="text-align:right;"><strong class="mono">' + gh.profile.publicRepos + ' repos</strong><div class="small muted">' + gh.stats.recentCommitsCount + ' public commits</div></td></tr>');
@@ -172,24 +167,7 @@
     html.push('<div class="mt-8"><button type="button" class="btn btn-sm" data-jump="developer">Open Developer View</button></div>');
     html.push('</div></div>');
 
-    // Study Queue Today (col-3)
-    html.push('<div class="col-3"><div class="panel">');
-    html.push('<div class="panel-head"><h2 class="panel-title">Study Queue</h2><span class="panel-meta">' + studyPending.length + ' OPEN</span></div>');
-    if (studyPending.length === 0) {
-      html.push('<div class="muted small">All study tasks clear. Add tasks in Study module.</div>');
-    } else {
-      for (i = 0; i < studyPending.length; i++) {
-        var task = studyPending[i];
-        html.push('<div class="task-row">');
-        html.push('<button type="button" class="task-check-btn" data-study-done="' + u.esc(task.id) + '">&nbsp;</button>');
-        html.push('<div class="task-body"><div class="task-title">' + u.esc(task.title) + '</div><div class="small muted">' + u.esc(task.category) + '</div></div>');
-        html.push('</div>');
-      }
-    }
-    html.push('<div class="mt-8"><button type="button" class="btn btn-sm" data-jump="study">Manage Study</button></div>');
-    html.push('</div></div>');
-
-    html.push('</div>'); // end Row 2
+    html.push('</div>');
     return html.join("");
   }
 
@@ -238,7 +216,7 @@
     var devRefresh = document.getElementById("home-dev-refresh");
     if (devRefresh) {
       devRefresh.addEventListener("click", function () {
-        ORBIT.showToast("Syncing LeetCode, Codeforces, GitHub...");
+        ORBIT.showToast("Syncing developer profiles...");
         ORBIT.api.syncAll(true, function () {
           ORBIT.render();
         });
@@ -266,21 +244,6 @@
       if (el.getAttribute("data-pri-del")) {
         var did = el.getAttribute("data-pri-del");
         state.priorities = state.priorities.filter(function (p) { return p.id !== did; });
-        ORBIT.saveAndRender();
-        return;
-      }
-      if (el.getAttribute("data-study-done")) {
-        var sid = el.getAttribute("data-study-done");
-        for (i = 0; i < state.study.tasks.length; i++) {
-          if (state.study.tasks[i].id === sid) {
-            state.study.tasks[i].done = true;
-            state.study.tasks[i].completedAt = new Date().getTime();
-            break;
-          }
-        }
-        if (ORBIT.modules.study && ORBIT.modules.study.syncDailyHistory) {
-          ORBIT.modules.study.syncDailyHistory(state);
-        }
         ORBIT.saveAndRender();
       }
     });

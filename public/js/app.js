@@ -6,27 +6,20 @@
   ORBIT.modules = ORBIT.modules || {};
 
   var ROUTE_META = {
-    home: "01 // COMMAND CENTER",
-    study: "02 // ACADEMIC STUDY",
-    developer: "03 // DEVELOPER TELEMETRY",
-    focus: "04 // FOCUS TIMER",
-    fitness: "05 // GYM & FITNESS",
-    notes: "06 // QUICK CAPTURE",
-    analytics: "07 // ANALYTICS",
-    settings: "08 // SYSTEM CONFIG"
+    home: "Home Command Center",
+    study: "Academic Study Tracker",
+    developer: "Developer Telemetry",
+    calendar: "Calendar & Scheduler",
+    focus: "Focus Pomodoro Timer",
+    fitness: "Fitness & Gym Tracker",
+    notes: "Quick Capture Notes",
+    analytics: "Personal Analytics & Streaks",
+    settings: "Settings & MongoDB Sync"
   };
 
   var currentRoute = "home";
   var toastTimer = null;
   var clockInterval = null;
-
-  function applyThemeAndAccent() {
-    var s = ORBIT.state.settings;
-    var body = document.body;
-    var themeClass = s.theme === "light" ? "theme-light" : "theme-dark";
-    var accentClass = "accent-" + (s.accent || "orange");
-    body.className = themeClass + " " + accentClass;
-  }
 
   function showToast(msg) {
     var el = document.getElementById("orbit-toast");
@@ -67,7 +60,6 @@
     var totalItems = priToday + studyTodayTotal;
     var doneItems = priDone + studyTodayDone;
 
-    // Focus & Fitness bonus contribution (up to 100%)
     var focusCount = state.focus.sessionsDate === today ? (state.focus.sessionsCompletedToday || 0) : 0;
     var gymLog = state.fitness.dailyLogs[today];
     var gymDone = gymLog && gymLog.attended ? 1 : 0;
@@ -77,12 +69,15 @@
     var focusRatio = Math.min(1, focusCount / 4);
     var score = Math.round((taskRatio * 65) + (focusRatio * 20) + (gymDone * 15));
 
-    // Persist snapshot for Analytics history
     state.productivityHistory[today] = {
       score: score,
       tasksDone: doneItems,
       tasksTotal: totalItems
     };
+
+    if (ORBIT.streaks && ORBIT.streaks.computeAllStreaks) {
+      ORBIT.streaks.computeAllStreaks(state);
+    }
 
     return {
       score: score,
@@ -135,7 +130,6 @@
 
     tickFocusBackground();
 
-    // Update nav focus pill
     var f = ORBIT.state.focus;
     var led = document.getElementById("nav-focus-led");
     var mini = document.getElementById("nav-focus-mini");
@@ -149,7 +143,6 @@
       }
     }
 
-    // Lightweight live tick hooks without rebuilding DOM
     if (currentRoute === "home" && ORBIT.modules.home && ORBIT.modules.home.tick) {
       ORBIT.modules.home.tick(now);
     } else if (currentRoute === "focus" && ORBIT.modules.focus && ORBIT.modules.focus.tick) {
@@ -157,14 +150,10 @@
     }
   }
 
-  function updateNetworkIndicator() {
-    var el = document.getElementById("topbar-net");
+  function updateDbIndicator() {
+    var el = document.getElementById("topbar-db");
     if (!el) return;
-    if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      el.textContent = "OFFLINE";
-    } else {
-      el.textContent = ORBIT.storage.getStorageMode() === "memory" ? "MEM-ONLY" : "ONLINE";
-    }
+    el.textContent = ORBIT.storage.getDbStatus();
   }
 
   function navigate(route) {
@@ -182,8 +171,7 @@
     var navBtns = document.querySelectorAll(".nav-btn");
     var i;
 
-    applyThemeAndAccent();
-    updateNetworkIndicator();
+    updateDbIndicator();
     computeDailyProductivity(ORBIT.state);
 
     for (i = 0; i < navBtns.length; i++) {
@@ -214,9 +202,7 @@
 
   function init() {
     ORBIT.state = ORBIT.storage.loadState();
-    applyThemeAndAccent();
 
-    // Bind navigation clicks
     var nav = document.getElementById("orbit-nav");
     if (nav) {
       nav.addEventListener("click", function (e) {
@@ -231,7 +217,6 @@
       });
     }
 
-    // Hash routing support
     global.addEventListener("hashchange", function () {
       var h = (global.location.hash || "").replace("#", "");
       if (ROUTE_META[h] && h !== currentRoute) {
@@ -253,11 +238,18 @@
 
     render();
 
-    // Start 1-second clock + timestamp-based timer loop
     if (clockInterval) clearInterval(clockInterval);
     clockInterval = setInterval(updateClockAndLiveDisplays, 1000);
 
-    // Non-blocking background sync of developer profiles (uses 10-min cache)
+    // Non-blocking cloud load from MongoDB + developer API sync
+    ORBIT.storage.loadFromCloud(function (err, updatedState) {
+      if (!err && updatedState) {
+        ORBIT.state = updatedState;
+        render();
+      } else {
+        updateDbIndicator();
+      }
+    });
     ORBIT.api.syncAll(false);
   }
 
